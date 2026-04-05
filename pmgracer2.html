@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, maximum-scale=1.0">
+    <title>Neon City 2026 - Ultimate Simulation</title>
+    <style>
+        :root {
+            --neon-cyan: #00ffcc;
+            --neon-magenta: #ff00ff;
+            --bg-dark: rgba(5, 0, 17, 0.8);
+        }
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #000;
+            font-family: 'Courier New', Courier, monospace;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        canvas {
+            display: block;
+        }
+        
+        /* HUD & UI */
+        #hud {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: var(--neon-cyan);
+            text-shadow: 0 0 5px var(--neon-cyan);
+            pointer-events: none;
+            z-index: 10;
+        }
+        .hud-item {
+            font-size: 1.2rem;
+            margin-bottom: 8px;
+            background: var(--bg-dark);
+            padding: 5px 15px;
+            border-left: 4px solid var(--neon-magenta);
+            border-radius: 4px;
+            display: inline-block;
+            clear: left;
+            float: left;
+        }
+        
+        /* Mobile Controls */
+        #joystick-zone {
+            position: absolute;
+            bottom: 30px;
+            left: 30px;
+            width: 120px;
+            height: 120px;
+            background: rgba(0, 255, 204, 0.1);
+            border: 2px solid var(--neon-cyan);
+            border-radius: 50%;
+            touch-action: none;
+            z-index: 20;
+        }
+        #joystick-stick {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 50px;
+            height: 50px;
+            background: rgba(255, 0, 255, 0.5);
+            border: 2px solid var(--neon-magenta);
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 0 10px var(--neon-magenta);
+            pointer-events: none;
+        }
+
+        #action-buttons {
+            position: absolute;
+            bottom: 30px;
+            right: 30px;
+            display: flex;
+            gap: 15px;
+            z-index: 20;
+        }
+        .btn-circle {
+            width: 65px;
+            height: 65px;
+            border-radius: 50%;
+            background: rgba(0, 255, 204, 0.2);
+            border: 2px solid var(--neon-cyan);
+            color: var(--neon-cyan);
+            font-weight: bold;
+            font-size: 1.5rem;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            box-shadow: 0 0 15px rgba(0, 255, 204, 0.4);
+            cursor: pointer;
+            touch-action: manipulation;
+            font-family: inherit;
+        }
+        .btn-circle:active {
+            background: var(--neon-cyan);
+            color: #000;
+        }
+        .btn-circle.magenta {
+            border-color: var(--neon-magenta);
+            color: var(--neon-magenta);
+            box-shadow: 0 0 15px rgba(255, 0, 255, 0.4);
+        }
+        .btn-circle.magenta:active {
+            background: var(--neon-magenta);
+            color: #fff;
+        }
+
+        #flight-controls {
+            position: absolute;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: none;
+            flex-direction: column;
+            gap: 10px;
+            z-index: 20;
+        }
+        
+        .btn-rect {
+            width: 80px;
+            height: 45px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 2px solid #fff;
+            color: #fff;
+            font-weight: bold;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            border-radius: 8px;
+            cursor: pointer;
+            touch-action: manipulation;
+        }
+        .btn-rect:active {
+            background: #fff;
+            color: #000;
+        }
+
+        /* Loading Screen */
+        #loader {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: #000;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: var(--neon-cyan);
+            z-index: 100;
+            font-size: 2rem;
+            text-shadow: 0 0 20px var(--neon-cyan);
+        }
+
+        /* Crosshair für First Person */
+        #crosshair {
+            position: absolute;
+            top: 50%; left: 50%;
+            width: 6px; height: 6px;
+            background: var(--neon-magenta);
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            display: none;
+            z-index: 15;
+            box-shadow: 0 0 8px var(--neon-magenta);
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="loader">NEON CITY 2026<br><span style="font-size: 1rem; color: var(--neon-magenta)">Wird geladen...</span></div>
+
+    <div id="hud">
+        <div class="hud-item" id="hud-mode">MODUS: AUTO</div><br>
+        <div class="hud-item" id="hud-credits">CREDITS: 0</div><br>
+        <div class="hud-item" id="hud-speed">GESCHW.: 0 km/h</div><br>
+        <div class="hud-item" id="hud-alt" style="display: none; border-color: #fff; color: #fff; text-shadow: 0 0 5px #fff;">HÖHE: 0m</div>
+    </div>
+
+    <div id="crosshair"></div>
+
+    <div id="joystick-zone">
+        <div id="joystick-stick"></div>
+    </div>
+
+    <div id="flight-controls">
+        <div class="btn-rect" id="btn-up">UP</div>
+        <div class="btn-rect" id="btn-down">DOWN</div>
+    </div>
+
+    <div id="action-buttons">
+        <div class="btn-circle magenta" id="btn-f" title="Jet (F)">F</div>
+        <div class="btn-circle" id="btn-e" title="Aktion (E)">E</div>
+    </div>
+
+    <!-- Three.js (r128) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+    <script>
+        // --- KONFIGURATION ---
+        const CHUNK_SIZE = 200;
+        const VIEW_RADIUS = 2; // Chunks in jede Richtung (Sichtweite)
+        const BLOCK_SIZE = 40; // Größe eines Häuserblocks (30 Haus + 10 Straße)
+        
+        let MODE = 'CAR'; // 'CAR', 'WALK', 'JET'
+        let credits = 0;
+        let lastTime = performance.now();
+
+        // --- THREE.JS SETUP ---
+        const scene = new THREE.Scene();
+        // OPTIMIERUNG: Linearer Fog ist performanter als FogExp2
+        scene.fog = new THREE.Fog(0x02000a, 50, CHUNK_SIZE * VIEW_RADIUS);
+
+        const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 1000);
+        
+        // Manual Post-Processing (RenderTarget)
+        const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        // OPTIMIERUNG: Pixel Ratio auf 1 gelockt. Verhindert drastische Frame-Drops bei hochauflösenden Handys
+        renderer.setPixelRatio(1); 
+        document.body.appendChild(renderer.domElement);
+
+        // Gefixt: RGBAFormat ist kompatibler und robuster über verschiedene Geräte hinweg
+        const renderTarget = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, {
+            minFilter: THREE.LinearFilter,
+            magFilter: THREE.LinearFilter,
+            format: THREE.RGBAFormat 
+        });
+
+        // Composer Scene für das Post-Processing (Scanlines/Flimmern)
+        const composerScene = new THREE.Scene();
+        const composerCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+        
+        const crtShader = {
+            vertexShader: `
+                varying vec2 vUv;
+                void main() {
+                    vUv = uv;
+                    gl_Position = vec4(position, 1.0);
+                }
+            `,
+            fragmentShader: `
+                uniform sampler2D tDiffuse;
+                uniform float time;
+                varying vec2 vUv;
+                
+                void main() {
+                    vec4 color = texture2D(tDiffuse, vUv);
+                    
+                    // Leichte chromatische Aberration
+                    float r = texture2D(tDiffuse, vUv + vec2(0.0015, 0.0)).r;
+                    float b = texture2D(tDiffuse, vUv - vec2(0.0015, 0.0)).b;
+                    color.r = r;
+                    color.b = b;
+
+                    // Scanlines
+                    float scanline = sin(vUv.y * 800.0) * 0.04;
+                    
+                    // Flimmern
+                    float flicker = sin(time * 20.0) * cos(time * 43.0) * 0.015;
+                    
+                    // Vignette
+                    float dist = distance(vUv, vec2(0.5));
+                    float vignette = smoothstep(0.8, 0.2, dist);
+
+                    gl_FragColor = vec4((color.rgb - vec3(scanline) + vec3(flicker)) * vignette, 1.0);
+                }
+            `
+        };
+
+        const postMaterial = new THREE.ShaderMaterial({
+            uniforms: {
+                tDiffuse: { value: renderTarget.texture },
+                time: { value: 0 }
+            },
+            vertexShader: crtShader.vertexShader,
+            fragmentShader: crtShader.fragmentShader,
+            depthWrite: false, // Performance Optimierung
+            depthTest: false
+        });
+        const postPlane = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), postMaterial);
+        composerScene.add(postPlane);
+
+        // --- LICHTER ---
+        const ambientLight = new THREE.AmbientLight(0x051020, 1.5);
+        scene.add(ambientLight);
+        
+        const dirLight = new THREE.DirectionalLight(0x00ffcc, 0.3);
+        dirLight.position.set(100, 200, 50);
+        scene.add(dirLight);
+
+        // --- MATERIALIEN (Vivid Neon) ---
+        // OPTIMIERUNG: MeshLambertMaterial ist günstiger zu rendern als MeshPhongMaterial
+        const matBuildingBase = new THREE.MeshLambertMaterial({ color: 0x050505 });
+        const matNeonCyan = new THREE.MeshBasicMaterial({ color: 0x00ffcc, wireframe: true, transparent: true, opacity: 0.3 });
+        const matNeonMagenta = new THREE.MeshBasicMaterial({ color: 0xff00ff, wireframe: true, transparent: true, opacity: 0.3 });
+        const matRoad = new THREE.MeshBasicMaterial({ color: 0x020202 });
+        const matCar = new THREE.MeshPhongMaterial({ color: 0x111111, emissive: 0x002222, shininess: 100 });
+        const matJet = new THREE.MeshPhongMaterial({ color: 0x222222, emissive: 0x110011, shininess: 100 });
+        
+        // --- KERN-LOGIK & AABB KOLLISION ---
+        function getBuildingHeight(gx, gz) {
+            let h = Math.abs(Math.sin(gx * 12.9898 + gz * 78.233)) * 43758.5453;
+            h = h - Math.floor(h);
+            return 30 + h * 420; 
+        }
+
+        function checkCollision(pos, modeRadius) {
+            let gx = Math.floor(pos.x / BLOCK_SIZE);
+            let gz = Math.floor(pos.z / BLOCK_SIZE);
+            let lx = pos.x - gx * BLOCK_SIZE;
+            let lz = pos.z - gz * BLOCK_SIZE;
+            
+            if (lx > -modeRadius && lx < 30 + modeRadius && lz > -modeRadius && lz < 30 + modeRadius) {
+                let h = getBuildingHeight(gx, gz);
+                if (pos.y < h + modeRadius) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // --- CHUNK SYSTEM ---
+        const chunks = new Map();
+        const buildingGeometry = new THREE.BoxGeometry(30, 1, 30);
+        buildingGeometry.translate(15, 0.5, 15); 
+        
+        // OPTIMIERUNG: Ground Geometry nur einmal erstellen und wiederverwenden!
+        const sharedGroundGeo = new THREE.PlaneGeometry(CHUNK_SIZE, CHUNK_SIZE);
+        sharedGroundGeo.rotateX(-Math.PI / 2);
+
+        function updateChunks(playerPos) {
+            let cx = Math.floor(playerPos.x / CHUNK_SIZE);
+            let cz = Math.floor(playerPos.z / CHUNK_SIZE);
+
+            let activeChunks = new Set();
+
+            for (let x = -VIEW_RADIUS; x <= VIEW_RADIUS; x++) {
+                for (let z = -VIEW_RADIUS; z <= VIEW_RADIUS; z++) {
+                    let key = `${cx + x},${cz + z}`;
+                    activeChunks.add(key);
+
+                    if (!chunks.has(key)) {
+                        generateChunk(cx + x, cz + z, key);
+                    }
+                }
+            }
+
+            for (let [key, chunkGroup] of chunks.entries()) {
+                if (!activeChunks.has(key)) {
+                    scene.remove(chunkGroup);
+                    chunks.delete(key);
+                }
+            }
+        }
+
+        function generateChunk(cx, cz, key) {
+            const group = new THREE.Group();
+            let startX = cx * CHUNK_SIZE;
+            let startZ = cz * CHUNK_SIZE;
+
+            // Wiederverwendete Geometrie
+            const ground = new THREE.Mesh(sharedGroundGeo, matRoad);
+            ground.position.set(startX + CHUNK_SIZE/2, 0, startZ + CHUNK_SIZE/2);
+            group.add(ground);
+
+            let blocksPerChunk = CHUNK_SIZE / BLOCK_SIZE; 
+            
+            const matrices = [];
+            const colors = []; 
+            
+            for (let i = 0; i < blocksPerChunk; i++) {
+                for (let j = 0; j < blocksPerChunk; j++) {
+                    let gx = Math.floor(startX / BLOCK_SIZE) + i;
+                    let gz = Math.floor(startZ / BLOCK_SIZE) + j;
+                    
+                    let h = getBuildingHeight(gx, gz);
+                    
+                    let matrix = new THREE.Matrix4();
+                    matrix.makeScale(1, h, 1);
+                    matrix.setPosition(gx * BLOCK_SIZE, 0, gz * BLOCK_SIZE);
+                    matrices.push(matrix);
+                    colors.push(Math.random() > 0.5 ? matNeonCyan : matNeonMagenta);
+                }
+            }
+
+            const count = matrices.length;
+            const instancedBase = new THREE.InstancedMesh(buildingGeometry, matBuildingBase, count);
+            const instancedCyan = new THREE.InstancedMesh(buildingGeometry, matNeonCyan, count);
+            const instancedMagenta = new THREE.InstancedMesh(buildingGeometry, matNeonMagenta, count);
+            
+            let cyanIdx = 0, magIdx = 0;
+
+            for (let i = 0; i < count; i++) {
+                instancedBase.setMatrixAt(i, matrices[i]);
+                
+                let m = matrices[i].clone();
+                let pos = new THREE.Vector3();
+                let q = new THREE.Quaternion();
+                let s = new THREE.Vector3();
+                m.decompose(pos, q, s);
+                m.compose(pos, q, new THREE.Vector3(s.x*1.02, s.y*1.001, s.z*1.02));
+
+                if (colors[i] === matNeonCyan) {
+                    instancedCyan.setMatrixAt(cyanIdx++, m);
+                } else {
+                    instancedMagenta.setMatrixAt(magIdx++, m);
+                }
+            }
+            
+            instancedCyan.count = cyanIdx;
+            instancedMagenta.count = magIdx;
+
+            // GEFIXT: Culling deaktivieren, damit InstancedMeshes nicht plötzlich beim Drehen verschwinden
+            // Das war der Crash-Grund, da InstancedMesh `.computeBoundingSphere()` nicht unterstützt!
+            instancedBase.frustumCulled = false;
+            instancedCyan.frustumCulled = false;
+            instancedMagenta.frustumCulled = false;
+
+            group.add(instancedBase);
+            group.add(instancedCyan);
+            group.add(instancedMagenta);
+
+            scene.add(group);
+            chunks.set(key, group);
+        }
+
+        // --- SPIELER ENTITÄTEN ---
+        const carGroup = new THREE.Group();
+        const carMesh = new THREE.Mesh(new THREE.BoxGeometry(2, 1, 4), matCar);
+        carMesh.position.y = 0.5;
+        carGroup.add(carMesh);
+        
+        const carGlow = new THREE.PointLight(0x00ffcc, 2, 10);
+        carGlow.position.y = 0.2;
+        carGroup.add(carGlow);
+        scene.add(carGroup);
+
+        const jetGroup = new THREE.Group();
+        const jetGeo = new THREE.CylinderGeometry(0, 1.5, 5, 3);
+        jetGeo.rotateX(Math.PI / 2);
+        const jetMesh = new THREE.Mesh(jetGeo, matJet);
+        jetGroup.add(jetMesh);
+        
+        const jetGlow = new THREE.PointLight(0xff00ff, 3, 15);
+        jetGlow.position.set(0, -0.5, 0);
+        jetGroup.add(jetGlow);
+        const jetEngine = new THREE.Mesh(new THREE.BoxGeometry(1,0.5,0.5), new THREE.MeshBasicMaterial({color: 0xff00ff}));
+        jetEngine.position.set(0, 0, 2.5);
+        jetGroup.add(jetEngine);
+        scene.add(jetGroup);
+        jetGroup.visible = false;
+
+        // --- SPIELER STATE & PHYSIK ---
+        const player = {
+            pos: new THREE.Vector3(35, 0, 35),
+            yaw: 0,
+            carSpeed: 0,
+            carAccel: 50,     
+            carFriction: 0.96, 
+            carTurnSpeed: 2.0,
+            walkSpeed: 15,     
+            jetSpeed: 0,
+            jetAccel: 80,      
+            jetFriction: 0.98,
+            jetTilt: 0,
+            jetAltSpeed: 30
+        };
+        carGroup.position.copy(player.pos);
+
+        // --- KI VERKEHR ---
+        const traffic = [];
+        const trafficGeo = new THREE.BoxGeometry(1.8, 1, 3.8);
+        
+        // OPTIMIERUNG: Anzahl KI Autos leicht gesenkt auf 60. Ist immer noch extrem dicht auf den Straßen.
+        const trafficCount = 60; 
+        
+        for(let i=0; i<trafficCount; i++) {
+            const isCyan = Math.random() > 0.5;
+            
+            // OPTIMIERUNG: Keine PointLights mehr an KI-Autos! Das spart massiv GPU-Leistung!
+            // Wir nutzen MeshBasicMaterial, damit sie wie hell leuchtende Neonschilder wirken.
+            const tCarMat = new THREE.MeshBasicMaterial({
+                color: isCyan ? 0x00ffff : 0xff00ff
+            });
+            const tCar = new THREE.Mesh(trafficGeo, tCarMat);
+            
+            let gx = Math.floor((Math.random() - 0.5) * 40);
+            let gz = Math.floor((Math.random() - 0.5) * 40);
+            let onX = Math.random() > 0.5;
+            
+            tCar.position.set(
+                onX ? gx * BLOCK_SIZE + 35 : (Math.random()-0.5)*1000,
+                0.5,
+                !onX ? gz * BLOCK_SIZE + 35 : (Math.random()-0.5)*1000
+            );
+            tCar.userData = {
+                dir: new THREE.Vector3(onX ? 0 : (Math.random()>0.5?1:-1), 0, !onX ? 0 : (Math.random()>0.5?1:-1)),
+                speed: 10 + Math.random() * 10
+            };
+            tCar.lookAt(tCar.position.clone().add(tCar.userData.dir));
+            
+            scene.add(tCar);
+            traffic.push(tCar);
+        }
+
+        // --- MISSIONEN (Ringe) ---
+        const rings = [];
+        const ringGeo = new THREE.TorusGeometry(3, 0.4, 8, 16);
+        for(let i=0; i<30; i++) {
+            const isCyan = Math.random() > 0.5;
+            const ring = new THREE.Mesh(ringGeo, isCyan ? matNeonCyan : matNeonMagenta);
+            
+            let inAir = Math.random() > 0.5;
+            ring.position.set(
+                (Math.random() - 0.5) * 1000,
+                inAir ? 50 + Math.random() * 300 : 2,
+                (Math.random() - 0.5) * 1000
+            );
+            ring.userData = { value: isCyan ? 50 : 100 };
+            scene.add(ring);
+            rings.push(ring);
+        }
+
+        // --- EINGABE (INPUT) ---
+        const keys = { w: false, a: false, s: false, d: false, up: false, down: false };
+        const joystick = { x: 0, y: 0 };
+        
+        window.addEventListener('keydown', e => {
+            if(e.key.toLowerCase() === 'w') keys.w = true;
+            if(e.key.toLowerCase() === 's') keys.s = true;
+            if(e.key.toLowerCase() === 'a') keys.a = true;
+            if(e.key.toLowerCase() === 'd') keys.d = true;
+            if(e.key === 'ArrowUp') keys.up = true;
+            if(e.key === 'ArrowDown') keys.down = true;
+        });
+        
+        window.addEventListener('keyup', e => {
+            if(e.key.toLowerCase() === 'w') keys.w = false;
+            if(e.key.toLowerCase() === 's') keys.s = false;
+            if(e.key.toLowerCase() === 'a') keys.a = false;
+            if(e.key.toLowerCase() === 'd') keys.d = false;
+            if(e.key === 'ArrowUp') keys.up = false;
+            if(e.key === 'ArrowDown') keys.down = false;
+            
+            if(e.key.toLowerCase() === 'e') actionE();
+            if(e.key.toLowerCase() === 'f') actionF();
+        });
+
+        document.getElementById('btn-e').addEventListener('pointerdown', (e) => { e.preventDefault(); actionE(); });
+        document.getElementById('btn-f').addEventListener('pointerdown', (e) => { e.preventDefault(); actionF(); });
+        
+        const btnUp = document.getElementById('btn-up');
+        const btnDown = document.getElementById('btn-down');
+        btnUp.addEventListener('pointerdown', (e)=>{e.preventDefault(); keys.up=true;});
+        btnUp.addEventListener('pointerup', (e)=>{e.preventDefault(); keys.up=false;});
+        btnDown.addEventListener('pointerdown', (e)=>{e.preventDefault(); keys.down=true;});
+        btnDown.addEventListener('pointerup', (e)=>{e.preventDefault(); keys.down=false;});
+
+        // Joystick Logic
+        const zone = document.getElementById('joystick-zone');
+        const stick = document.getElementById('joystick-stick');
+        let joyActive = false;
+        let joyOrigin = { x: 0, y: 0 };
+        const maxJoy = 35;
+
+        zone.addEventListener('pointerdown', e => {
+            e.preventDefault();
+            joyActive = true;
+            const rect = zone.getBoundingClientRect();
+            joyOrigin = { x: rect.left + rect.width/2, y: rect.top + rect.height/2 };
+            updateJoystick(e.clientX, e.clientY);
+        });
+
+        window.addEventListener('pointermove', e => {
+            if(!joyActive) return;
+            e.preventDefault();
+            updateJoystick(e.clientX, e.clientY);
+        });
+
+        window.addEventListener('pointerup', e => {
+            joyActive = false;
+            stick.style.transform = `translate(-50%, -50%)`;
+            joystick.x = 0;
+            joystick.y = 0;
+        });
+
+        function updateJoystick(cx, cy) {
+            let dx = cx - joyOrigin.x;
+            let dy = cy - joyOrigin.y;
+            let dist = Math.sqrt(dx*dx + dy*dy);
+            
+            if(dist > maxJoy) {
+                dx = (dx/dist) * maxJoy;
+                dy = (dy/dist) * maxJoy;
+            }
+            
+            stick.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+            joystick.x = dx / maxJoy;
+            joystick.y = dy / maxJoy;
+        }
+
+        // --- AKTIONEN (Modus-Wechsel) ---
+        function actionE() {
+            if (MODE === 'CAR') {
+                MODE = 'WALK';
+                document.getElementById('crosshair').style.display = 'block';
+                player.pos.copy(carGroup.position);
+                player.pos.y = 1.9;
+                player.pos.x -= Math.sin(player.yaw) * 3;
+                player.pos.z -= Math.cos(player.yaw) * 3;
+            } else if (MODE === 'WALK') {
+                if (player.pos.distanceTo(carGroup.position) < 8) {
+                    MODE = 'CAR';
+                    document.getElementById('crosshair').style.display = 'none';
+                    player.pos.copy(carGroup.position);
+                    player.yaw = carGroup.rotation.y;
+                }
+            } else if (MODE === 'JET') {
+                MODE = 'CAR';
+                document.getElementById('crosshair').style.display = 'none';
+                jetGroup.visible = false;
+                carGroup.visible = true;
+                player.pos.y = 0;
+                carGroup.position.copy(player.pos);
+                carGroup.rotation.y = player.yaw;
+                player.carSpeed = 0;
+            }
+            updateHUDMode();
+        }
+
+        function actionF() {
+            if (MODE !== 'JET') {
+                MODE = 'JET';
+                document.getElementById('crosshair').style.display = 'none';
+                carGroup.visible = false;
+                jetGroup.visible = true;
+                player.pos.y += 10;
+                jetGroup.position.copy(player.pos);
+                jetGroup.rotation.y = player.yaw;
+                player.jetSpeed = 10;
+            }
+            updateHUDMode();
+        }
+
+        function updateHUDMode() {
+            const m = document.getElementById('hud-mode');
+            const alt = document.getElementById('hud-alt');
+            const fControls = document.getElementById('flight-controls');
+            
+            if(MODE === 'CAR') {
+                m.innerText = 'MODUS: AUTO';
+                alt.style.display = 'none';
+                fControls.style.display = 'none';
+            } else if(MODE === 'WALK') {
+                m.innerText = 'MODUS: FUßGÄNGER';
+                alt.style.display = 'none';
+                fControls.style.display = 'none';
+            } else {
+                m.innerText = 'MODUS: PRO-FLIGHT (JET)';
+                alt.style.display = 'inline-block';
+                fControls.style.display = 'flex';
+            }
+        }
+
+        // --- HAUPT-UPDATE-SCHLEIFE ---
+        function update(delta) {
+            let inX = (keys.d ? 1 : 0) - (keys.a ? 1 : 0) + joystick.x;
+            let inY = (keys.s ? 1 : 0) - (keys.w ? 1 : 0) + joystick.y;
+            
+            let inLen = Math.sqrt(inX*inX + inY*inY);
+            if(inLen > 1) { inX /= inLen; inY /= inLen; }
+
+            const nextPos = player.pos.clone();
+
+            if (MODE === 'CAR') {
+                player.carSpeed -= inY * player.carAccel * delta;
+                player.carSpeed *= player.carFriction;
+                
+                if (Math.abs(player.carSpeed) > 1) {
+                    let turnDir = player.carSpeed > 0 ? 1 : -1;
+                    player.yaw -= inX * player.carTurnSpeed * delta * turnDir;
+                }
+
+                nextPos.x += Math.sin(player.yaw) * player.carSpeed * delta;
+                nextPos.z += Math.cos(player.yaw) * player.carSpeed * delta;
+
+                if (!checkCollision(nextPos, 2)) {
+                    player.pos.copy(nextPos);
+                } else {
+                    player.carSpeed *= -0.5;
+                }
+
+                carGroup.position.copy(player.pos);
+                carGroup.rotation.y = player.yaw;
+
+                const camTarget = player.pos.clone().add(new THREE.Vector3(
+                    -Math.sin(player.yaw) * 10,
+                    4,
+                    -Math.cos(player.yaw) * 10
+                ));
+                camera.position.lerp(camTarget, 0.1);
+                camera.lookAt(player.pos.clone().add(new THREE.Vector3(0, 2, 0)));
+
+                document.getElementById('hud-speed').innerText = `GESCHW.: ${Math.abs(Math.floor(player.carSpeed * 3))} km/h`;
+
+            } 
+            else if (MODE === 'WALK') {
+                player.yaw -= inX * 2.5 * delta;
+                nextPos.x -= Math.sin(player.yaw) * inY * player.walkSpeed * delta;
+                nextPos.z -= Math.cos(player.yaw) * inY * player.walkSpeed * delta;
+
+                if (!checkCollision(new THREE.Vector3(nextPos.x, 0, nextPos.z), 1)) {
+                    player.pos.copy(nextPos);
+                }
+
+                let bob = Math.sin(performance.now() * 0.01) * 0.05 * (Math.abs(inY) > 0.1 ? 1 : 0);
+                
+                camera.position.set(player.pos.x, player.pos.y + bob, player.pos.z);
+                const lookAtPos = player.pos.clone().add(new THREE.Vector3(
+                    Math.sin(player.yaw), 0, Math.cos(player.yaw)
+                ));
+                camera.lookAt(lookAtPos);
+
+                document.getElementById('hud-speed').innerText = `GESCHW.: ${Math.floor(Math.abs(inY) * 15)} km/h`;
+            } 
+            else if (MODE === 'JET') {
+                player.jetSpeed -= inY * player.jetAccel * delta;
+                player.jetSpeed *= player.jetFriction;
+
+                let altInput = (keys.up ? 1 : 0) - (keys.down ? 1 : 0);
+                nextPos.y += altInput * player.jetAltSpeed * delta;
+                
+                if (nextPos.y < 2) nextPos.y = 2; 
+                if (nextPos.y > 600) nextPos.y = 600;
+
+                player.yaw -= inX * 1.5 * delta;
+                let targetTilt = inX * 0.8;
+                player.jetTilt = THREE.MathUtils.lerp(player.jetTilt, targetTilt, 0.1);
+
+                nextPos.x += Math.sin(player.yaw) * player.jetSpeed * delta;
+                nextPos.z += Math.cos(player.yaw) * player.jetSpeed * delta;
+
+                if (!checkCollision(nextPos, 4)) {
+                    player.pos.copy(nextPos);
+                } else {
+                    player.jetSpeed *= -0.2;
+                }
+
+                jetGroup.position.copy(player.pos);
+                jetGroup.rotation.y = player.yaw;
+                jetGroup.rotation.z = player.jetTilt;
+
+                const camTarget = player.pos.clone().add(new THREE.Vector3(
+                    -Math.sin(player.yaw) * 12,
+                    5,
+                    -Math.cos(player.yaw) * 12
+                ));
+                camera.position.lerp(camTarget, 0.1);
+                camera.lookAt(player.pos.clone().add(new THREE.Vector3(Math.sin(player.yaw)*10, 0, Math.cos(player.yaw)*10)));
+
+                document.getElementById('hud-speed').innerText = `SCHUB: ${Math.abs(Math.floor(player.jetSpeed * 5))} km/h`;
+                document.getElementById('hud-alt').innerText = `HÖHE: ${Math.floor(player.pos.y)}m`;
+            }
+
+            updateChunks(player.pos);
+
+            // --- KI Verkehr Update ---
+            traffic.forEach(t => {
+                t.position.addScaledVector(t.userData.dir, t.userData.speed * delta);
+                
+                if(t.position.distanceTo(player.pos) > 200) {
+                    let onX = Math.random() > 0.5;
+                    let gx = Math.floor(player.pos.x / BLOCK_SIZE) + (Math.random() > 0.5 ? 2 : -2);
+                    let gz = Math.floor(player.pos.z / BLOCK_SIZE) + (Math.random() > 0.5 ? 2 : -2);
+                    t.position.set(
+                        onX ? gx * BLOCK_SIZE + 35 : player.pos.x + (Math.random()-0.5)*100,
+                        0.5,
+                        !onX ? gz * BLOCK_SIZE + 35 : player.pos.z + (Math.random()-0.5)*100
+                    );
+                }
+            });
+
+            // --- Missionen/Ringe Update ---
+            rings.forEach(r => {
+                r.rotation.y += 1 * delta;
+                r.rotation.z += 0.5 * delta;
+
+                let checkPos = MODE === 'CAR' ? carGroup.position : (MODE === 'JET' ? jetGroup.position : player.pos);
+                if (r.position.distanceTo(checkPos) < 6) {
+                    credits += r.userData.value;
+                    document.getElementById('hud-credits').innerText = `CREDITS: ${credits}`;
+                    
+                    let inAir = Math.random() > 0.5;
+                    r.position.set(
+                        player.pos.x + (Math.random() - 0.5) * 300,
+                        inAir ? 50 + Math.random() * 300 : 2,
+                        player.pos.z + (Math.random() - 0.5) * 300
+                    );
+                } else if (r.position.distanceTo(player.pos) > 400) {
+                    let inAir = Math.random() > 0.5;
+                    r.position.set(
+                        player.pos.x + (Math.random() - 0.5) * 200,
+                        inAir ? 50 + Math.random() * 300 : 2,
+                        player.pos.z + (Math.random() - 0.5) * 200
+                    );
+                }
+            });
+        }
+
+        // --- RENDER LOOP ---
+        function animate() {
+            requestAnimationFrame(animate);
+
+            let now = performance.now();
+            let delta = (now - lastTime) / 1000;
+            if(delta > 0.1) delta = 0.1; 
+            lastTime = now;
+
+            update(delta);
+
+            postMaterial.uniforms.time.value = now / 1000;
+
+            renderer.setRenderTarget(renderTarget);
+            renderer.render(scene, camera);
+
+            renderer.setRenderTarget(null);
+            renderer.render(composerScene, composerCamera);
+        }
+
+        // Start Event & Resize
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderTarget.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        window.onload = () => {
+            updateChunks(player.pos);
+            
+            setTimeout(() => {
+                document.getElementById('loader').style.display = 'none';
+                lastTime = performance.now();
+                animate();
+            }, 1000);
+        };
+
+    </script>
+</body>
+</html>
